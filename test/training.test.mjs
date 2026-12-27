@@ -44,3 +44,18 @@ test('invalid backups are rejected',()=>{
  assert.equal(validState({version:2,start:'2026-02-30',weeks:{}}),false);
  assert.equal(validState({version:2,start:'2026-12-28',weeks:[]}),false);
 });
+
+test('posture sessions have a separate weekly goal and preserve training records',async()=>{
+ const {postureTemplate,postureCompleted,POSTURE_GOAL}=await import('../lib/training.mjs');
+ const initial=updateLog(initialState('2026-12-28'),0,'strength-1',{done:true,minutes:40});
+ assert.equal(postureTemplate().length,POSTURE_GOAL);
+ const state=updateLog(initial,0,'posture-3',{done:true,minutes:10,checked:{0:true}});
+ assert.equal(postureCompleted(state,0),1);
+ assert.equal(postureCompleted(state,1),0);
+ assert.equal(postureCompleted(initial,0),0);
+ assert.equal(stats(state,0).complete,1);
+ assert.equal(stats(state,0).mins,50);
+ assert.equal(history(state).length,2);
+ assert.equal(validState(state),true);
+ assert.equal(migrateState(state,'2026-12-28'),state);
+});
