@@ -1,31 +1,46 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState,planFor,required,daysBetween,addDays,updateLog,getLog,stats,validState} from '../lib/training.mjs';
+import {initialState,weeklyTemplate,currentWeek,daysBetween,addDays,updateLog,getLog,stats,validState,migrateState,history} from '../lib/training.mjs';
 
-test('21 days contain 15 required sessions with alternating strength plans',()=>{
-  assert.equal(Array.from({length:21},(_,i)=>i).filter(required).length,15);
-  assert.equal(planFor(0).title,'Strength A');
-  assert.equal(planFor(7).title,'Strength B');
-  assert.equal(planFor(14).title,'Strength A');
+test('weekly template has five required and one optional session, independent of dates',()=>{
+ const slots=weeklyTemplate(0);
+ assert.equal(slots.filter(s=>s.required).length,5);
+ assert.equal(slots.filter(s=>s.id.startsWith('strength')).length,3);
+ assert.equal(slots.filter(s=>s.id.startsWith('swim')).length,2);
+ assert.equal(weeklyTemplate(1)[0].plan.title,'Strength B');
+ assert.equal(weeklyTemplate(8)[0].plan.title,'Strength A');
 });
-test('schedule spans year boundaries',()=>{
-  assert.equal(initialState('2026-12-27').start,'2026-12-28');
-  assert.equal(addDays('2026-12-28',7),'2027-01-04');
-  assert.equal(daysBetween('2026-12-28','2027-01-04'),7);
+test('week index spans year boundaries',()=>{
+ assert.equal(initialState('2026-12-27').start,'2026-12-27');
+ assert.equal(addDays('2026-12-28',7),'2027-01-04');
+ assert.equal(daysBetween('2026-12-28','2027-01-04'),7);
+ assert.equal(currentWeek('2026-12-28','2027-01-04'),1);
 });
-test('logs and completion count are immutable and date-based',()=>{
-  const state=initialState('2026-12-28');
-  const next=updateLog(state,0,{done:true,minutes:40,pain:2,weights:{1:'12.5'}});
-  assert.equal(getLog(next,0).weights[1],'12.5');
-  assert.equal(getLog(state,0).done,false);
-  assert.deepEqual(stats(next),{complete:1,mins:40,pains:[2]});
-  assert.equal(validState(next),true);
+test('weekly sessions can be completed in any order and keep logs independent',()=>{
+ const state=initialState('2026-12-28');
+ let next=updateLog(state,0,'swim-2',{done:true,minutes:30,pain:2});
+ next=updateLog(next,0,'strength-2',{done:true,minutes:40,weights:{1:'12.5'}});
+ assert.equal(getLog(next,0,'strength-2').weights[1],'12.5');
+ assert.equal(getLog(next,1,'strength-2').done,false);
+ assert.equal(getLog(state,0,'swim-2').done,false);
+ assert.deepEqual(stats(next,0),{complete:2,mins:70,pains:[2]});
+ assert.equal(validState(next),true);
+ assert.equal(history(next).length,2);
 });
-test('optional sessions do not increase required session counter',()=>{
-  const state=updateLog(initialState('2026-12-28'),3,{done:true,minutes:30});
-  assert.deepEqual(stats(state),{complete:0,mins:30,pains:[]});
+test('optional walks do not increase the five-session weekly goal',()=>{
+ const state=updateLog(initialState('2026-12-28'),0,'walk',{done:true,minutes:30});
+ assert.deepEqual(stats(state,0),{complete:0,mins:30,pains:[]});
+});
+test('old date-based records migrate to weekly session IDs',()=>{
+ const legacy={start:'2026-12-28',logs:{'2026-12-29':{done:true,minutes:20},'2027-01-04':{done:true,minutes:40,pain:3}}};
+ const state=migrateState(legacy,'2026-12-28');
+ assert.equal(getLog(state,0,'swim-1').done,true);
+ assert.equal(getLog(state,1,'strength-1').done,true);
+ assert.deepEqual(state.legacyLogs,legacy.logs);
+ assert.equal(stats(state,0).complete,1);
+ assert.equal(stats(state,1).complete,1);
 });
 test('invalid backups are rejected',()=>{
-  assert.equal(validState({start:'2026-02-30',logs:{}}),false);
-  assert.equal(validState({start:'2026-12-28',logs:[]}),false);
+ assert.equal(validState({version:2,start:'2026-02-30',weeks:{}}),false);
+ assert.equal(validState({version:2,start:'2026-12-28',weeks:[]}),false);
 });
