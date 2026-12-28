@@ -68,3 +68,17 @@ test('strength plans need no lat machine, box or bird dog and replacement IDs ar
  assert.equal(plans.A.items[2][4],'chair-squat');
  assert.equal(plans.B.items[0][4],'chair-squat');
 });
+
+test('core sessions have an independent goal, logs, and weekly history',async()=>{
+ const {coreTemplate,coreCompleted,CORE_GOAL,postureCompleted}=await import('../lib/training.mjs');
+ assert.equal(coreTemplate().length,CORE_GOAL);
+ assert.equal(coreTemplate()[0].plan.items.length,4);
+ const state=updateLog(updateLog(initialState('2026-12-28'),0,'posture-1',{done:true,minutes:10}),0,'core-2',{done:true,minutes:10,checked:{0:true}});
+ assert.equal(coreCompleted(state,0),1);
+ assert.equal(coreCompleted(state,1),0);
+ assert.equal(postureCompleted(state,0),1);
+ assert.equal(stats(state,0).complete,0);
+ assert.equal(stats(state,0).mins,20);
+ assert.equal(history(state).length,2);
+ assert.equal(migrateState(state,'2026-12-28'),state);
+});
