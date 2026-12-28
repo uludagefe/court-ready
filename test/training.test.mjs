@@ -59,3 +59,12 @@ test('posture sessions have a separate weekly goal and preserve training records
  assert.equal(validState(state),true);
  assert.equal(migrateState(state,'2026-12-28'),state);
 });
+
+test('strength plans need no lat machine, box or bird dog and replacement IDs are distinct',async()=>{
+ const {plans}=await import('../lib/training.mjs');
+ for(const plan of [plans.A,plans.B])assert.equal(plan.items.some(e=>/Lat Pulldown|Box Squat|Bird Dog|Step-up/.test(e[0])),false);
+ assert.equal(plans.A.items.length,4);
+ assert.equal(plans.A.items[1][4],'supported-row');
+ assert.equal(plans.A.items[2][4],'chair-squat');
+ assert.equal(plans.B.items[0][4],'chair-squat');
+});
